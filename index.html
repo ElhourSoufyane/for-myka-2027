@@ -1991,6 +1991,8 @@
     if (e && e.target && musicBtn.contains(e.target)) return;
     if (!soundChosen) return;
     ensureAudioUnlocked();
+    // Wait until countdown/fireworks finish so music plays cleanly right when "For Myka." fades in!
+    if (!document.documentElement.classList.contains("ny-unlocked")) return;
     if (!userPausedMusic && !videoHoldingAudio && audio.paused) {
       startMusic(0.55);
     }
@@ -1998,13 +2000,13 @@
 
   // Audio waits cleanly for the 1-tap Sound Gate (Enter with sound) so mobile
   // browsers always unlock both lucky.mp3 and the midnight firework audio.
-  // After entering, any tap keeps music alive if she didn't manually pause it!
+  // After entering the site (post-countdown), any tap keeps music alive unless manually paused!
   ["pointerdown", "touchstart", "click", "keydown"].forEach((evt) => {
     document.addEventListener(evt, tryResumeAlwaysOn, { passive: true, capture: true });
   });
-  // Keep music alive when switching back to the tab on mobile
+  // Keep music alive when switching back to the tab on mobile (once unlocked)
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && !userPausedMusic && !videoHoldingAudio && audio.paused) {
+    if (!document.hidden && soundChosen && document.documentElement.classList.contains("ny-unlocked") && !userPausedMusic && !videoHoldingAudio && audio.paused) {
       startMusic(0.55);
     }
   });
@@ -2033,14 +2035,41 @@
   const soundSkipBtn = $("sound-skip-btn");
   let soundChosen = false;
 
+  function primeAudioElement(el, targetVol) {
+    if (!el) return;
+    try {
+      el.volume = 0;
+      const p = el.play();
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          el.pause();
+          el.currentTime = 0;
+          el.volume = targetVol;
+        }).catch(() => { el.volume = targetVol; });
+      } else {
+        el.pause();
+        el.currentTime = 0;
+        el.volume = targetVol;
+      }
+    } catch (_) {}
+  }
+
   function dismissSoundGate(withSound) {
     if (soundChosen) return;
     soundChosen = true;
+    const alreadyUnlocked = document.documentElement.classList.contains("ny-unlocked");
     if (withSound) {
       userPausedMusic = false;
       ensureAudioUnlocked();
       chime(523.25);
-      startMusic(0.55);
+      if (alreadyUnlocked) {
+        startMusic(0.55);
+      } else {
+        // Silently prime lucky.mp3 + voice note for iOS/Android so they play reliably AFTER
+        // the 10-second countdown + fireworks finish, without playing music during the countdown!
+        if (audioOk) primeAudioElement(audio, 0.55);
+        if (voiceEl && voiceAvailable) primeAudioElement(voiceEl, 1);
+      }
     } else {
       userPausedMusic = true;
       audio.pause();
