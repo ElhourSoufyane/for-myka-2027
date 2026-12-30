@@ -2212,9 +2212,9 @@
     const gateInner = $("gate-inner");
     const hnyEl = $("ny-hny");
 
-    // 1. Fade out countdown UI and gently duck music so firework booms shine
+    // 1. Fade out countdown UI and gently soften Lucky so firework booms stay clear
     if (gateInner) gateInner.classList.add("hide-cd");
-    if (!audio.paused) fadeMusicVolume(0.18, 600);
+    if (!audio.paused) fadeMusicVolume(0.24, 600);
 
     // 2. Full-screen fireworks + firework sounds
     startFireworksShow(() => {
@@ -2242,7 +2242,7 @@
           doneOnce = true;
           setTimeout(finishHny, 450);
         };
-        if (!audio.paused) fadeMusicVolume(0.14, 300);
+        if (!audio.paused) fadeMusicVolume(0.15, 300);
         voiceEl.currentTime = 0;
         voiceEl.volume = 1;
         voiceEl.addEventListener("ended", proceed, { once: true });
@@ -2311,10 +2311,13 @@
       $("cd-m").textContent = pad2(m);
       $("cd-s").textContent = pad2(s);
 
-      // Final 10-second audio tick + subtle golden pulse!
+      // Final 10 seconds: start Lucky right from 0:00 (calm intro!) + rising ticks + pulse!
       if (totalSec <= 10 && totalSec >= 1 && totalSec !== lastTickSec) {
         lastTickSec = totalSec;
-        if (totalSec === 10 && !audio.paused) fadeMusicVolume(0.22, 500);
+        if (totalSec === 10 && !userPausedMusic && audioOk) {
+          audio.currentTime = 0;
+          startMusicFadeIn(0.45, 1600);
+        }
         if (!userPausedMusic) playCountdownTick(totalSec);
         if (secCell && !REDUCED) {
           secCell.classList.add("tick-pulse");
