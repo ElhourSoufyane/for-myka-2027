@@ -1284,6 +1284,7 @@
 </nav>
 
 <audio id="bg-audio" src="lucky.mp3" loop preload="auto"></audio>
+<audio id="voice-hny" src="voice_hny.mp3" preload="metadata"></audio>
 
 <main>
   <!-- MOMENT 0: WAX SEAL COVER -->
@@ -1485,6 +1486,7 @@
           <button type="button" class="btn btn-primary" id="btn-send-reaction">Send this to Soufiane</button>
           <p class="send-confirm" id="send-confirm" aria-live="polite"></p>
           <div class="film-row">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-voice-replay" hidden>Hear my voice</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-film-recap">Watch: 2026 Recap</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-film-letter">Love Letter Film</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-film-uni">Our Universe (30s)</button>
@@ -2078,8 +2080,8 @@
     } catch (_) {}
   }
 
-  // Optional live "days together" counter (set exact ISO date once confirmed)
-  const TOGETHER_ISO = null; // e.g. "2025-01-29T00:00:00+08:00"
+  // Live "days together" counter (January 29, 2026, Philippines time)
+  const TOGETHER_ISO = "2026-01-29T00:00:00+08:00";
   if (TOGETHER_ISO) {
     const daysEl = $("days-live");
     const t0 = Date.parse(TOGETHER_ISO);
@@ -2095,6 +2097,34 @@
       };
       updateDays();
       setInterval(updateDays, 1000);
+    }
+  }
+
+  // Optional real voice note ("Happy New Year" in Soufiane's voice)
+  // Drop voice_hny.mp3 into the same folder to auto-play right after the fireworks!
+  const voiceEl = $("voice-hny");
+  const voiceReplayBtn = $("btn-voice-replay");
+  let voiceAvailable = false;
+  if (voiceEl) {
+    voiceEl.addEventListener("canplay", () => {
+      voiceAvailable = true;
+      if (voiceReplayBtn) voiceReplayBtn.hidden = false;
+    });
+    voiceEl.addEventListener("error", () => {
+      voiceAvailable = false;
+      if (voiceReplayBtn) voiceReplayBtn.hidden = true;
+    });
+    if (voiceReplayBtn) {
+      voiceReplayBtn.addEventListener("click", () => {
+        if (!voiceAvailable) return;
+        if (!audio.paused) fadeMusicVolume(0.14, 300);
+        voiceEl.currentTime = 0;
+        voiceEl.volume = 1;
+        voiceEl.play().catch(() => {});
+        voiceEl.onended = () => {
+          if (!userPausedMusic && !videoHoldingAudio) fadeMusicVolume(0.55, 700);
+        };
+      });
     }
   }
 
@@ -2159,22 +2189,41 @@
 
     // 2. Full-screen fireworks + firework sounds
     startFireworksShow(() => {
-      // 3. After fireworks finish: fade in "Happy New Year, Myka"
+      // 3. After fireworks finish: fade in "Happy New Year, Myka" (+ Soufiane's voice note if present!)
       if (hnyEl) hnyEl.classList.add("show");
 
-      // 4. Hold 2.8s, then slowly fade out "Happy New Year, Myka"
-      setTimeout(() => {
+      const finishHny = () => {
         if (hnyEl) {
           hnyEl.classList.remove("show");
           hnyEl.classList.add("fade-out");
         }
-        // 5. After text disappears slowly: start music + fade in "For Myka."
+        // 5. After text disappears slowly: swell/start music + fade in "For Myka."
         setTimeout(() => {
           startMusicFadeIn(0.55, 1700);
           if (gateEl) gateEl.classList.add("opening");
           finishUnlockReveal(true);
         }, REDUCED ? 250 : 1950);
-      }, REDUCED ? 900 : 2800);
+      };
+
+      // If voice_hny.mp3 is available and sound is on, play his real voice crystal clear!
+      if (voiceEl && voiceAvailable && !userPausedMusic) {
+        let doneOnce = false;
+        const proceed = () => {
+          if (doneOnce) return;
+          doneOnce = true;
+          setTimeout(finishHny, 450);
+        };
+        if (!audio.paused) fadeMusicVolume(0.14, 300);
+        voiceEl.currentTime = 0;
+        voiceEl.volume = 1;
+        voiceEl.addEventListener("ended", proceed, { once: true });
+        voiceEl.play().catch(() => setTimeout(finishHny, REDUCED ? 900 : 2800));
+        // Safe upper cap so the gate can never stall if a browser suppresses 'ended'
+        setTimeout(proceed, 20000);
+      } else {
+        // 4. Hold 2.8s, then slowly fade out "Happy New Year, Myka"
+        setTimeout(finishHny, REDUCED ? 900 : 2800);
+      }
     });
   }
 
