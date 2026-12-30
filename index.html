@@ -1124,6 +1124,71 @@
     font-size: 0.95rem;
   }
 
+  /* ======== 1-TAP SOUND ENTRY GATE ======== */
+  #sound-gate {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.1rem;
+    padding: var(--pad-x);
+    text-align: center;
+    background:
+      radial-gradient(48rem 34rem at 50% 42%, rgba(240, 183, 164, 0.14), transparent 64%),
+      var(--bg);
+    transition: opacity 0.55s ease, transform 0.55s ease;
+  }
+  #sound-gate.gone {
+    opacity: 0;
+    transform: scale(1.02);
+    pointer-events: none;
+  }
+  #sound-gate h1 {
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: clamp(2rem, 6vw, 3.6rem);
+    margin: 0;
+  }
+  .sound-skip {
+    background: none;
+    border: none;
+    color: rgba(246, 241, 233, 0.45);
+    font: inherit;
+    font-size: 0.8rem;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    padding: 0.35rem 0.6rem;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .sound-skip:hover { color: var(--muted); }
+  .gate-cell.tick-pulse {
+    border-color: rgba(223, 199, 154, 0.85);
+    box-shadow: 0 0 26px rgba(223, 199, 154, 0.32);
+    transform: scale(1.05);
+  }
+  .gate-cell {
+    transition: transform 0.22s var(--spring), border-color 0.22s ease, box-shadow 0.22s ease;
+  }
+  .send-confirm {
+    min-height: 1.35rem;
+    margin: 0;
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 1rem;
+    color: var(--rose);
+  }
+  .days-live {
+    margin: 0;
+    font-size: 0.86rem;
+    letter-spacing: 0.1em;
+    color: var(--gold);
+    font-variant-numeric: tabular-nums;
+  }
+
   /* Landscape phone safety */
   @media (max-height: 520px) {
     .chapter { padding-top: 4rem; padding-bottom: 2.5rem; }
@@ -1152,7 +1217,8 @@
     previewFw = q === "fw";
   } catch (_) {}
   if (previewFw) {
-    targetMs = Date.now() + 2600;
+    // Wait until sound gate is tapped before starting the 11-second demo countdown!
+    targetMs = Date.now() + 11_000;
   }
   window.__NY_TARGET_MS__ = targetMs;
   window.__NY_PREVIEW__ = preview;
@@ -1167,6 +1233,15 @@
 <div class="grain" aria-hidden="true"></div>
 <canvas id="fw-canvas" aria-hidden="true"></canvas>
 <canvas id="fx-canvas" aria-hidden="true"></canvas>
+
+<!-- 1-TAP SOUND GATE (ensures mobile browsers unlock music & firework sounds) -->
+<section id="sound-gate" aria-label="Turn on sound before entering">
+  <p class="eyebrow">For Myka</p>
+  <h1>Turn your volume up.</h1>
+  <p class="sub">Best with sound on for the music and midnight fireworks.</p>
+  <button type="button" class="btn btn-primary" id="sound-enter-btn">Enter with sound</button>
+  <button type="button" class="sound-skip" id="sound-skip-btn">continue without sound</button>
+</section>
 
 <!-- PHILIPPINES NEW YEAR LOCK GATE -->
 <section id="ny-gate" aria-label="Countdown to New Year 2027 in the Philippines">
@@ -1185,7 +1260,6 @@
       <span id="clk-ma">Morocco: --</span>
     </div>
     <p class="gate-note" id="gate-note">Unlocks Jan 1, 2027 · 12:00 AM PHT. Keep this open at midnight.</p>
-    <button type="button" class="btn btn-ghost btn-sm gate-sound-btn" id="gate-sound-btn">Tap for midnight sound</button>
   </div>
   <div id="ny-hny" aria-live="polite"><span>Happy New Year, Myka</span></div>
 </section>
@@ -1209,7 +1283,7 @@
   <a href="#question" aria-label="The question"></a>
 </nav>
 
-<audio id="bg-audio" src="lucky.mp3" autoplay loop preload="auto"></audio>
+<audio id="bg-audio" src="lucky.mp3" loop preload="auto"></audio>
 
 <main>
   <!-- MOMENT 0: WAX SEAL COVER -->
@@ -1219,6 +1293,7 @@
       <h1>For Myka.</h1>
       <p class="sub">No rules. No puzzles. Just scroll and tap.</p>
       <p class="hero-dates">01/29 &nbsp;·&nbsp; 09/19 &nbsp;·&nbsp; 2000 &nbsp;·&nbsp; 2004</p>
+      <p class="days-live" id="days-live" hidden></p>
       <div class="seal-wrap">
         <button type="button" class="wax-seal" id="open-seal" aria-label="Open love note">M &amp; S</button>
         <span class="seal-hint">Tap the seal</span>
@@ -1407,8 +1482,10 @@
             I hope next New Year I am right next to you instead of looking at my phone.
           </p>
           <p class="sig">Love you, mahal.<br>Soufiane (BOIY)</p>
+          <button type="button" class="btn btn-primary" id="btn-send-reaction">Send this to Soufiane</button>
+          <p class="send-confirm" id="send-confirm" aria-live="polite"></p>
           <div class="film-row">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-film-recap">Watch: 2026 Recap</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-film-recap">Watch: 2026 Recap</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-film-letter">Love Letter Film</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-film-uni">Our Universe (30s)</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-replay">Back to top</button>
@@ -1910,16 +1987,16 @@
 
   function tryResumeAlwaysOn(e) {
     if (e && e.target && musicBtn.contains(e.target)) return;
+    if (!soundChosen) return;
     ensureAudioUnlocked();
     if (!userPausedMusic && !videoHoldingAudio && audio.paused) {
       startMusic(0.55);
     }
   }
 
-  // Try autoplay immediately on load (works on desktop browsers that allow it)
-  startMusic(0.55);
-  // Mobile browsers block sound before the first gesture, so start music
-  // instantly on the VERY FIRST tap/touch/click/key anywhere on the page!
+  // Audio waits cleanly for the 1-tap Sound Gate (Enter with sound) so mobile
+  // browsers always unlock both lucky.mp3 and the midnight firework audio.
+  // After entering, any tap keeps music alive if she didn't manually pause it!
   ["pointerdown", "touchstart", "click", "keydown"].forEach((evt) => {
     document.addEventListener(evt, tryResumeAlwaysOn, { passive: true, capture: true });
   });
@@ -1942,11 +2019,84 @@
   });
 
   // ======== PHILIPPINES NEW YEAR LOCK GATE LOGIC ========
-  const TARGET_MS = Number.isFinite(window.__NY_TARGET_MS__) ? window.__NY_TARGET_MS__ : 1798732800000;
+  let TARGET_MS = Number.isFinite(window.__NY_TARGET_MS__) ? window.__NY_TARGET_MS__ : 1798732800000;
   const gateEl = $("ny-gate");
   const mainEl = document.querySelector("main");
   const railEl = document.querySelector(".rail");
   const brandEl = document.querySelector(".brand");
+
+  // 1-TAP SOUND ENTRY GATE: guarantees both lucky.mp3 and firework booms unlock on phones!
+  const soundGate = $("sound-gate");
+  const soundEnterBtn = $("sound-enter-btn");
+  const soundSkipBtn = $("sound-skip-btn");
+  let soundChosen = false;
+
+  function dismissSoundGate(withSound) {
+    if (soundChosen) return;
+    soundChosen = true;
+    if (withSound) {
+      userPausedMusic = false;
+      ensureAudioUnlocked();
+      chime(523.25);
+      startMusic(0.55);
+    } else {
+      userPausedMusic = true;
+      audio.pause();
+      updateMusicUI(false);
+    }
+    if (soundGate) {
+      soundGate.classList.add("gone");
+      setTimeout(() => { if (soundGate) soundGate.hidden = true; }, 560);
+    }
+    // For ?preview=fw, start the 11-second tick countdown RIGHT AFTER sound gate is dismissed!
+    if (window.__NY_PREVIEW_FW__) {
+      TARGET_MS = Date.now() + 11_000;
+      if (typeof window.__restartGateTick__ === "function") window.__restartGateTick__();
+    }
+  }
+  if (soundEnterBtn) soundEnterBtn.addEventListener("click", () => dismissSoundGate(true));
+  if (soundSkipBtn) soundSkipBtn.addEventListener("click", () => dismissSoundGate(false));
+
+  // Crisp rising audio tick for the final 10 seconds before PH midnight
+  function playCountdownTick(sec) {
+    try {
+      ensureAudioUnlocked();
+      if (!actx || actx.state !== "running") return;
+      const now = actx.currentTime;
+      const osc = actx.createOscillator();
+      const g = actx.createGain();
+      const k = Math.max(0, Math.min(1, (10 - sec) / 9));
+      osc.type = sec <= 3 ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(420 + k * 460, now);
+      osc.frequency.exponentialRampToValueAtTime(280 + k * 240, now + 0.09);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(sec <= 3 ? 0.16 : 0.10, now + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+      osc.connect(g).connect(actx.destination);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    } catch (_) {}
+  }
+
+  // Optional live "days together" counter (set exact ISO date once confirmed)
+  const TOGETHER_ISO = null; // e.g. "2025-01-29T00:00:00+08:00"
+  if (TOGETHER_ISO) {
+    const daysEl = $("days-live");
+    const t0 = Date.parse(TOGETHER_ISO);
+    if (daysEl && Number.isFinite(t0)) {
+      const updateDays = () => {
+        const diff = Math.max(0, Date.now() - t0);
+        const days = Math.floor(diff / 86400000);
+        const hrs = Math.floor((diff % 86400000) / 3600000);
+        const mins = Math.floor((diff % 3600000) / 60000);
+        const secs = Math.floor((diff % 60000) / 1000);
+        daysEl.textContent = `${days} days, ${hrs}h ${mins}m ${secs}s together`;
+        daysEl.hidden = false;
+      };
+      updateDays();
+      setInterval(updateDays, 1000);
+    }
+  }
 
   const makeFmt = (tz) => {
     try {
@@ -2033,41 +2183,31 @@
     if (railEl) railEl.inert = true;
     if (brandEl) brandEl.removeAttribute("href");
 
-    // Subtle tap-to-unlock sound helper (browsers require 1 tap before midnight audio/booms)
-    const soundBtn = $("gate-sound-btn");
-    const armSound = () => {
-      ensureAudioUnlocked();
-      chime(523.25);
-      if (soundBtn) {
-        soundBtn.textContent = "Sound ready for midnight";
-        soundBtn.classList.add("ready");
-      }
-    };
-    if (soundBtn) soundBtn.addEventListener("click", armSound);
-    if (gateEl) {
-      gateEl.addEventListener("pointerdown", () => {
-        ensureAudioUnlocked();
-        if (soundBtn && !soundBtn.classList.contains("ready")) {
-          soundBtn.textContent = "Sound ready for midnight";
-          soundBtn.classList.add("ready");
-        }
-      }, { once: true });
-    }
-
     try {
       const localUnlock = new Intl.DateTimeFormat(undefined, {
         month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
       }).format(new Date(TARGET_MS));
       $("gate-note").textContent = window.__NY_PREVIEW_FW__
-        ? "Preview mode: full fireworks show starts in a second."
+        ? "Preview mode: full 10-second tick countdown + fireworks start right after tapping Enter."
         : `Jan 1, 2027 · 12:00 AM PHT (your clock: ${localUnlock})`;
     } catch (_) {
       $("gate-note").textContent = "Unlocks Jan 1, 2027 · 12:00 AM PHT.";
     }
 
+    let lastTickSec = -1;
+    const secCell = $("cd-s") ? $("cd-s").closest(".gate-cell") : null;
+
     const tickGate = () => {
       if (unlockedOnce) return;
       clearTimeout(gateTimer);
+      // In ?preview=fw, wait until user passes the 1-tap sound gate before ticking down!
+      if (window.__NY_PREVIEW_FW__ && !soundChosen) {
+        $("cd-d").textContent = "00";
+        $("cd-h").textContent = "00";
+        $("cd-m").textContent = "00";
+        $("cd-s").textContent = "10";
+        return;
+      }
       const now = Date.now();
       const diff = TARGET_MS - now;
       const dObj = new Date(now);
@@ -2093,9 +2233,24 @@
       $("cd-m").textContent = pad2(m);
       $("cd-s").textContent = pad2(s);
 
+      // Final 10-second audio tick + subtle golden pulse!
+      if (totalSec <= 10 && totalSec >= 1 && totalSec !== lastTickSec) {
+        lastTickSec = totalSec;
+        if (totalSec === 10 && !audio.paused) fadeMusicVolume(0.22, 500);
+        if (!userPausedMusic) playCountdownTick(totalSec);
+        if (secCell && !REDUCED) {
+          secCell.classList.add("tick-pulse");
+          setTimeout(() => secCell.classList.remove("tick-pulse"), 220);
+        }
+      }
+
       // Drift-free scheduling aligned to the top of the next real second
       const nextMs = Math.min(1000, Math.max(40, (diff % 1000) || 1000)) + 15;
       gateTimer = setTimeout(tickGate, nextMs);
+    };
+    window.__restartGateTick__ = () => {
+      lastTickSec = -1;
+      tickGate();
     };
     tickGate();
     // Instant catch-up when phone wakes up or tab returns from background!
@@ -3007,6 +3162,19 @@
     setTimeout(() => burst(w * 0.35, h * 0.42, 28, "spark"), 850);
     setTimeout(() => burst(w * 0.68, h * 0.40, 28, "spark"), 1300);
     setTimeout(() => $("finale").scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "center" }), 120);
+  });
+
+  let sentReaction = 0;
+  $("btn-send-reaction").addEventListener("click", () => {
+    sentReaction++;
+    const [x, y] = btnCenter($("btn-send-reaction"));
+    burst(x, y - 16, 20, "heart");
+    burst(x, y - 10, 14, "spark");
+    chime(659.25);
+    setTimeout(() => chime(783.99), 110);
+    $("send-confirm").textContent = sentReaction === 1
+      ? "It is sent flying to your gagong boyfriend."
+      : `It is sent flying to your gagong boyfriend. (x${sentReaction})`;
   });
 
   $("btn-replay").addEventListener("click", () => {
