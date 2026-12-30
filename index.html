@@ -1209,7 +1209,7 @@
   <a href="#question" aria-label="The question"></a>
 </nav>
 
-<audio id="bg-audio" src="lucky.mp3" loop preload="metadata"></audio>
+<audio id="bg-audio" src="lucky.mp3" autoplay loop preload="auto"></audio>
 
 <main>
   <!-- MOMENT 0: WAX SEAL COVER -->
@@ -1543,6 +1543,8 @@
   const musicLabel = $("music-label");
   let actx = null;
   let audioOk = true;
+  let userPausedMusic = false;
+  let videoHoldingAudio = false;
 
   audio.addEventListener("error", () => {
     audioOk = false;
@@ -1575,14 +1577,37 @@
     } catch (_) {}
   }
 
-  function startMusic() {
-    if (!audioOk) { updateMusicUI(false); return; }
-    audio.volume = 0.55;
+  function startMusic(targetVol = 0.55) {
+    if (!audioOk || userPausedMusic || videoHoldingAudio) {
+      updateMusicUI(!audio.paused);
+      return;
+    }
+    audio.volume = targetVol;
     audio.play().then(() => updateMusicUI(true)).catch(() => updateMusicUI(false));
   }
 
+  function fadeMusicVolume(targetVol = 0.55, durMs = 900) {
+    if (!audioOk || audio.paused) return;
+    const fromVol = audio.volume;
+    const t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / durMs);
+      audio.volume = fromVol + (targetVol - fromVol) * k;
+      if (k < 1 && !audio.paused) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   function startMusicFadeIn(targetVol = 0.55, durMs = 1700) {
-    if (!audioOk) { updateMusicUI(false); return; }
+    if (!audioOk || userPausedMusic || videoHoldingAudio) {
+      updateMusicUI(!audio.paused);
+      return;
+    }
+    if (!audio.paused) {
+      fadeMusicVolume(targetVol, durMs);
+      updateMusicUI(true);
+      return;
+    }
     try {
       audio.volume = 0;
       const p = audio.play();
@@ -1883,12 +1908,36 @@
     }, 6000);
   }
 
+  function tryResumeAlwaysOn(e) {
+    if (e && e.target && musicBtn.contains(e.target)) return;
+    ensureAudioUnlocked();
+    if (!userPausedMusic && !videoHoldingAudio && audio.paused) {
+      startMusic(0.55);
+    }
+  }
+
+  // Try autoplay immediately on load (works on desktop browsers that allow it)
+  startMusic(0.55);
+  // Mobile browsers block sound before the first gesture, so start music
+  // instantly on the VERY FIRST tap/touch/click/key anywhere on the page!
+  ["pointerdown", "touchstart", "click", "keydown"].forEach((evt) => {
+    document.addEventListener(evt, tryResumeAlwaysOn, { passive: true, capture: true });
+  });
+  // Keep music alive when switching back to the tab on mobile
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !userPausedMusic && !videoHoldingAudio && audio.paused) {
+      startMusic(0.55);
+    }
+  });
+
   musicBtn.addEventListener("click", () => {
     if (!audio.paused) {
+      userPausedMusic = true;
       audio.pause();
       updateMusicUI(false);
     } else {
-      startMusic();
+      userPausedMusic = false;
+      startMusic(0.55);
     }
   });
 
@@ -1954,8 +2003,9 @@
     const gateInner = $("gate-inner");
     const hnyEl = $("ny-hny");
 
-    // 1. Fade out countdown UI
+    // 1. Fade out countdown UI and gently duck music so firework booms shine
     if (gateInner) gateInner.classList.add("hide-cd");
+    if (!audio.paused) fadeMusicVolume(0.18, 600);
 
     // 2. Full-screen fireworks + firework sounds
     startFireworksShow(() => {
@@ -2719,6 +2769,7 @@
     pzStatus.textContent = "Playing full video with sound";
     stopPzLoop();
     // Pause background music so the two songs NEVER clash!
+    videoHoldingAudio = true;
     if (!audio.paused) { audio.pause(); updateMusicUI(false); }
     pzVid.controls = true;
     pzVid.loop = false;
@@ -2770,6 +2821,7 @@
   function initPzGrid() {
     pzSolved = false;
     pzSelected = -1;
+    videoHoldingAudio = false;
     pzStage.classList.remove("solved");
     $("pz-eyebrow").textContent = "Our 2026 recap · live puzzle";
     $("pz-title").textContent = "Put us back together.";
@@ -2975,6 +3027,7 @@
     } else {
       tv.currentTime = 0;
     }
+    videoHoldingAudio = true;
     if (!audio.paused) { audio.pause(); updateMusicUI(false); }
     dlg.showModal();
     tv.play().catch(() => {});
@@ -2989,6 +3042,8 @@
   dlg.addEventListener("close", () => {
     tv.pause();
     dlg.returnValue = "";
+    videoHoldingAudio = false;
+    if (!userPausedMusic) startMusicFadeIn(0.55, 900);
   });
 
   // Light-dismiss fallback for browsers lacking <dialog closedby="any">
