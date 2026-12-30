@@ -159,6 +159,74 @@
     color: rgba(246, 241, 233, 0.5);
     margin: 0.25rem 0 0;
   }
+  .gate-inner {
+    transition: opacity 0.65s ease, transform 0.65s ease;
+  }
+  .gate-inner.hide-cd {
+    opacity: 0;
+    transform: scale(0.97);
+    pointer-events: none;
+  }
+  .gate-sound-btn {
+    margin-top: 0.25rem;
+  }
+  .gate-sound-btn.ready {
+    border-color: rgba(223, 199, 154, 0.55);
+    color: var(--gold);
+  }
+  #ny-hny {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 var(--pad-x);
+    text-align: center;
+    pointer-events: none;
+    z-index: 93;
+  }
+  #ny-hny span {
+    font-family: var(--serif);
+    font-weight: 400;
+    font-size: clamp(2.3rem, 7.6vw, 5.4rem);
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    text-shadow: 0 0 42px rgba(240, 183, 164, 0.35), 0 0 18px rgba(223, 199, 154, 0.28);
+    opacity: 0;
+    transform: scale(0.95) translateY(0.4rem);
+    transition: opacity 1.4s ease, transform 1.4s ease;
+  }
+  #ny-hny.show span {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  #ny-hny.fade-out span {
+    opacity: 0;
+    transform: scale(1.02) translateY(-0.35rem);
+    transition: opacity 1.9s ease, transform 1.9s ease;
+  }
+  html.ny-fade-in-cover #cover .wrap {
+    opacity: 0;
+    transform: translateY(0.6rem);
+  }
+  html.ny-fade-in-cover.ny-cover-visible #cover .wrap {
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 1.9s ease, transform 1.9s ease;
+  }
+  #fw-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 91;
+    display: none;
+  }
+  #fw-canvas.active {
+    display: block;
+  }
 
   /* Minimal floating top bar */
   .topbar {
@@ -1077,10 +1145,19 @@
   } catch (_) {}
   if (!Number.isFinite(targetMs)) targetMs = 1798732800000;
   let preview = false;
-  try { preview = new URLSearchParams(location.search).get("preview") === "1"; } catch (_) {}
+  let previewFw = false;
+  try {
+    const q = new URLSearchParams(location.search).get("preview");
+    preview = q === "1";
+    previewFw = q === "fw";
+  } catch (_) {}
+  if (previewFw) {
+    targetMs = Date.now() + 2600;
+  }
   window.__NY_TARGET_MS__ = targetMs;
   window.__NY_PREVIEW__ = preview;
-  if (preview || Date.now() >= targetMs) {
+  window.__NY_PREVIEW_FW__ = previewFw;
+  if (preview || (!previewFw && Date.now() >= targetMs)) {
     document.documentElement.classList.add("ny-unlocked");
   }
 })();
@@ -1088,11 +1165,12 @@
 </head>
 <body>
 <div class="grain" aria-hidden="true"></div>
+<canvas id="fw-canvas" aria-hidden="true"></canvas>
 <canvas id="fx-canvas" aria-hidden="true"></canvas>
 
 <!-- PHILIPPINES NEW YEAR LOCK GATE -->
 <section id="ny-gate" aria-label="Countdown to New Year 2027 in the Philippines">
-  <div class="gate-inner">
+  <div class="gate-inner" id="gate-inner">
     <p class="eyebrow" id="gate-eyebrow">Manila &nbsp;·&nbsp; Philippines (PHT)</p>
     <h1 class="gate-title" id="gate-title">Not yet, Myka.</h1>
     <p class="sub" id="gate-sub">Opens the exact second 2027 begins in the Philippines.</p>
@@ -1107,7 +1185,9 @@
       <span id="clk-ma">Morocco: --</span>
     </div>
     <p class="gate-note" id="gate-note">Unlocks Jan 1, 2027 · 12:00 AM PHT. Keep this open at midnight.</p>
+    <button type="button" class="btn btn-ghost btn-sm gate-sound-btn" id="gate-sound-btn">Tap for midnight sound</button>
   </div>
+  <div id="ny-hny" aria-live="polite"><span>Happy New Year, Myka</span></div>
 </section>
 
 <header class="topbar">
@@ -1501,6 +1581,308 @@
     audio.play().then(() => updateMusicUI(true)).catch(() => updateMusicUI(false));
   }
 
+  function startMusicFadeIn(targetVol = 0.55, durMs = 1700) {
+    if (!audioOk) { updateMusicUI(false); return; }
+    try {
+      audio.volume = 0;
+      const p = audio.play();
+      const applyFade = () => {
+        updateMusicUI(true);
+        const t0 = performance.now();
+        const step = (now) => {
+          const k = Math.min(1, (now - t0) / durMs);
+          audio.volume = targetVol * k;
+          if (k < 1 && !audio.paused) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      };
+      if (p && typeof p.then === "function") {
+        p.then(applyFade).catch(() => updateMusicUI(false));
+      } else {
+        applyFade();
+      }
+    } catch (_) {
+      updateMusicUI(false);
+    }
+  }
+
+  function ensureAudioUnlocked() {
+    try {
+      if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.state === "suspended") actx.resume();
+    } catch (_) {}
+  }
+
+  // Procedural Web Audio firework launch whoosh + deep boom + crackle sparkles
+  let noiseBuf = null;
+  function getNoiseBuffer() {
+    if (!actx) return null;
+    if (noiseBuf) return noiseBuf;
+    const len = Math.floor(actx.sampleRate * 1.6);
+    const buf = actx.createBuffer(1, len, actx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    noiseBuf = buf;
+    return buf;
+  }
+
+  function playRocketWhoosh() {
+    try {
+      ensureAudioUnlocked();
+      const buf = getNoiseBuffer();
+      if (!buf || actx.state !== "running") return;
+      const now = actx.currentTime;
+      const src = actx.createBufferSource();
+      src.buffer = buf;
+      const filt = actx.createBiquadFilter();
+      filt.type = "bandpass";
+      filt.frequency.setValueAtTime(520, now);
+      filt.frequency.exponentialRampToValueAtTime(2100, now + 0.55);
+      filt.Q.value = 3.2;
+      const g = actx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.06, now + 0.14);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.62);
+      src.connect(filt).connect(g).connect(actx.destination);
+      src.start(now);
+      src.stop(now + 0.65);
+    } catch (_) {}
+  }
+
+  function playFireworkBoom(intensity = 1) {
+    try {
+      ensureAudioUnlocked();
+      const buf = getNoiseBuffer();
+      if (!buf || actx.state !== "running") return;
+      const now = actx.currentTime;
+
+      // Deep muffled sky boom
+      const osc = actx.createOscillator();
+      const og = actx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(118 + Math.random() * 28, now);
+      osc.frequency.exponentialRampToValueAtTime(32, now + 0.36);
+      og.gain.setValueAtTime(0.001, now);
+      og.gain.exponentialRampToValueAtTime(0.24 * intensity, now + 0.012);
+      og.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+      osc.connect(og).connect(actx.destination);
+      osc.start(now);
+      osc.stop(now + 0.45);
+
+      // Filtered burst air roar
+      const n1 = actx.createBufferSource();
+      n1.buffer = buf;
+      const lp = actx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(1400, now);
+      lp.frequency.exponentialRampToValueAtTime(180, now + 0.72);
+      const ng = actx.createGain();
+      ng.gain.setValueAtTime(0.001, now);
+      ng.gain.exponentialRampToValueAtTime(0.18 * intensity, now + 0.015);
+      ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.78);
+      n1.connect(lp).connect(ng).connect(actx.destination);
+      n1.start(now);
+      n1.stop(now + 0.82);
+
+      // Sparkling high crackle pops
+      const pops = 4 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < pops; i++) {
+        const dt = 0.08 + Math.random() * 0.55;
+        const c = actx.createBufferSource();
+        c.buffer = buf;
+        const hp = actx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = 2600 + Math.random() * 2000;
+        const cg = actx.createGain();
+        cg.gain.setValueAtTime(0.0001, now + dt);
+        cg.gain.exponentialRampToValueAtTime(0.045 * intensity, now + dt + 0.004);
+        cg.gain.exponentialRampToValueAtTime(0.0001, now + dt + 0.048);
+        c.connect(hp).connect(cg).connect(actx.destination);
+        c.start(now + dt);
+        c.stop(now + dt + 0.06);
+      }
+    } catch (_) {}
+  }
+
+  // Full-screen cinematic sky fireworks engine (only active during midnight show)
+  const fwCanvas = $("fw-canvas");
+  const fwCtx = fwCanvas && fwCanvas.getContext ? fwCanvas.getContext("2d") : null;
+  let fwRockets = [];
+  let fwSparks = [];
+  let fwRaf = 0;
+  let fwRunning = false;
+
+  const FW_PALETTES = [
+    ["#ffe2b8", "#dfc79a", "#f6f1e9"],
+    ["#f0b7a4", "#ffccb6", "#ffe7d6"],
+    ["#ffd180", "#ffab6b", "#fff1d0"],
+    ["#e6c3ff", "#f6d6e8", "#ffffff"],
+    ["#a8d8ff", "#d9f0ff", "#ffe5b8"],
+  ];
+
+  function resizeFw() {
+    if (!fwCtx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    fwCanvas.width = Math.floor(window.innerWidth * dpr);
+    fwCanvas.height = Math.floor(window.innerHeight * dpr);
+    fwCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function launchRocket(xFrac, targetYFrac, scale = 1) {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    fwRockets.push({
+      x: w * xFrac,
+      y: h + 12,
+      vx: (Math.random() - 0.5) * 1.4,
+      vy: -(h * (0.015 + Math.random() * 0.005)),
+      targetY: h * targetYFrac,
+      palette: FW_PALETTES[Math.floor(Math.random() * FW_PALETTES.length)],
+      scale,
+      trail: [],
+    });
+    playRocketWhoosh();
+  }
+
+  function explodeRocket(r) {
+    const count = Math.round(68 * r.scale);
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.14;
+      const spd = (1.6 + Math.random() * 4.4) * r.scale;
+      fwSparks.push({
+        x: r.x,
+        y: r.y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 1,
+        decay: 0.0085 + Math.random() * 0.009,
+        size: (1.5 + Math.random() * 2.1) * Math.min(1.2, r.scale),
+        color: r.palette[i % r.palette.length],
+        trail: [],
+      });
+    }
+    // Inner glowing ring
+    for (let i = 0; i < 18; i++) {
+      const ang = (Math.PI * 2 * i) / 18;
+      fwSparks.push({
+        x: r.x, y: r.y,
+        vx: Math.cos(ang) * 1.5 * r.scale,
+        vy: Math.sin(ang) * 1.5 * r.scale,
+        life: 1, decay: 0.016, size: 1.8,
+        color: "#ffffff", trail: [],
+      });
+    }
+    playFireworkBoom(Math.min(1.15, 0.72 + r.scale * 0.35));
+  }
+
+  function stepFw() {
+    if (!fwCtx) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    // Soft fading tail wipe (transparent over velvet night sky)
+    fwCtx.globalCompositeOperation = "destination-out";
+    fwCtx.fillStyle = "rgba(0, 0, 0, 0.19)";
+    fwCtx.fillRect(0, 0, w, h);
+    fwCtx.globalCompositeOperation = "lighter";
+
+    const nextRockets = [];
+    for (const r of fwRockets) {
+      r.trail.push([r.x, r.y]);
+      if (r.trail.length > 8) r.trail.shift();
+      r.x += r.vx;
+      r.y += r.vy;
+      r.vy *= 0.988;
+      fwCtx.beginPath();
+      for (let i = 0; i < r.trail.length; i++) {
+        const [tx, ty] = r.trail[i];
+        if (i === 0) fwCtx.moveTo(tx, ty);
+        else fwCtx.lineTo(tx, ty);
+      }
+      fwCtx.strokeStyle = "rgba(255, 224, 178, 0.75)";
+      fwCtx.lineWidth = 2.2;
+      fwCtx.stroke();
+      fwCtx.fillStyle = "#fff5dc";
+      fwCtx.beginPath();
+      fwCtx.arc(r.x, r.y, 2.6, 0, Math.PI * 2);
+      fwCtx.fill();
+      if (r.y <= r.targetY || r.vy > -1.2) {
+        explodeRocket(r);
+      } else {
+        nextRockets.push(r);
+      }
+    }
+    fwRockets = nextRockets;
+
+    const nextSparks = [];
+    for (const s of fwSparks) {
+      s.trail.push([s.x, s.y]);
+      if (s.trail.length > 5) s.trail.shift();
+      s.x += s.vx;
+      s.y += s.vy;
+      s.vx *= 0.972;
+      s.vy = s.vy * 0.972 + 0.055;
+      s.life -= s.decay;
+      if (s.life > 0.02) {
+        fwCtx.globalAlpha = Math.min(1, s.life * 1.15);
+        fwCtx.strokeStyle = s.color;
+        fwCtx.lineWidth = s.size;
+        fwCtx.beginPath();
+        for (let i = 0; i < s.trail.length; i++) {
+          const [tx, ty] = s.trail[i];
+          if (i === 0) fwCtx.moveTo(tx, ty);
+          else fwCtx.lineTo(tx, ty);
+        }
+        fwCtx.lineTo(s.x, s.y);
+        fwCtx.stroke();
+        nextSparks.push(s);
+      }
+    }
+    fwCtx.globalAlpha = 1;
+    fwCtx.globalCompositeOperation = "source-over";
+    fwSparks = nextSparks;
+
+    if (fwRunning || fwRockets.length || fwSparks.length) {
+      fwRaf = requestAnimationFrame(stepFw);
+    } else {
+      fwCtx.clearRect(0, 0, w, h);
+      fwCanvas.classList.remove("active");
+      fwRaf = 0;
+    }
+  }
+
+  function startFireworksShow(onDone) {
+    if (REDUCED || !fwCtx) {
+      setTimeout(onDone, 900);
+      return;
+    }
+    resizeFw();
+    fwCanvas.classList.add("active");
+    fwRockets = [];
+    fwSparks = [];
+    fwRunning = true;
+    if (!fwRaf) fwRaf = requestAnimationFrame(stepFw);
+
+    // Choreographed 5.6s New Year's sky barrage
+    const schedule = [
+      [120,  0.24, 0.28, 1.05],
+      [480,  0.76, 0.24, 1.08],
+      [1050, 0.50, 0.20, 1.25],
+      [1750, 0.32, 0.34, 0.96],
+      [2150, 0.68, 0.30, 1.00],
+      [2850, 0.44, 0.22, 1.12],
+      [3300, 0.82, 0.28, 0.95],
+      [3700, 0.18, 0.26, 0.95],
+      [4300, 0.52, 0.24, 1.32],
+    ];
+    schedule.forEach(([ms, xf, yf, sc]) => {
+      setTimeout(() => launchRocket(xf, yf, sc), ms);
+    });
+    setTimeout(() => {
+      fwRunning = false;
+      onDone();
+    }, 6000);
+  }
+
   musicBtn.addEventListener("click", () => {
     if (!audio.paused) {
       audio.pause();
@@ -1538,12 +1920,22 @@
   let unlockedOnce = false;
   let gateTimer = 0;
 
-  function finishUnlockReveal() {
+  function finishUnlockReveal(fadeCover = false) {
+    if (fadeCover) {
+      document.documentElement.classList.add("ny-fade-in-cover");
+    }
     document.documentElement.classList.add("ny-unlocked");
     if (mainEl) mainEl.inert = false;
     if (railEl) railEl.inert = false;
     if (brandEl) brandEl.setAttribute("href", "#cover");
     try { window.scrollTo(0, 0); } catch (_) {}
+    if (fadeCover) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          document.documentElement.classList.add("ny-cover-visible");
+        });
+      });
+    }
     requestAnimationFrame(() => {
       try { drawSteam(); } catch (_) {}
       if (REDUCED) try { revealSteam(true); } catch (_) {}
@@ -1555,37 +1947,70 @@
     unlockedOnce = true;
     clearTimeout(gateTimer);
     if (!celebrate) {
-      finishUnlockReveal();
+      finishUnlockReveal(false);
       return;
     }
-    try {
-      $("gate-eyebrow").textContent = "Happy New Year · PHT";
-      $("gate-title").textContent = "Happy 2027, Myka.";
-      $("gate-sub").textContent = "Welcome in, mahal.";
-      $("gate-note").textContent = "Opening your gift…";
-      const w = window.innerWidth, h = window.innerHeight;
-      chime(523.25);
-      setTimeout(() => chime(659.25), 160);
-      setTimeout(() => chime(783.99), 320);
-      burst(w * 0.28, h * 0.32, 34, "spark");
-      burst(w * 0.72, h * 0.28, 34, "spark");
-      setTimeout(() => burst(w * 0.5, h * 0.26, 22, "heart"), 360);
-    } catch (_) {}
-    setTimeout(() => {
-      if (gateEl) gateEl.classList.add("opening");
-      setTimeout(finishUnlockReveal, REDUCED ? 0 : 920);
-    }, REDUCED ? 400 : 1850);
+
+    const gateInner = $("gate-inner");
+    const hnyEl = $("ny-hny");
+
+    // 1. Fade out countdown UI
+    if (gateInner) gateInner.classList.add("hide-cd");
+
+    // 2. Full-screen fireworks + firework sounds
+    startFireworksShow(() => {
+      // 3. After fireworks finish: fade in "Happy New Year, Myka"
+      if (hnyEl) hnyEl.classList.add("show");
+
+      // 4. Hold 2.8s, then slowly fade out "Happy New Year, Myka"
+      setTimeout(() => {
+        if (hnyEl) {
+          hnyEl.classList.remove("show");
+          hnyEl.classList.add("fade-out");
+        }
+        // 5. After text disappears slowly: start music + fade in "For Myka."
+        setTimeout(() => {
+          startMusicFadeIn(0.55, 1700);
+          if (gateEl) gateEl.classList.add("opening");
+          finishUnlockReveal(true);
+        }, REDUCED ? 250 : 1950);
+      }, REDUCED ? 900 : 2800);
+    });
   }
 
   if (!document.documentElement.classList.contains("ny-unlocked")) {
     if (mainEl) mainEl.inert = true;
     if (railEl) railEl.inert = true;
     if (brandEl) brandEl.removeAttribute("href");
+
+    // Subtle tap-to-unlock sound helper (browsers require 1 tap before midnight audio/booms)
+    const soundBtn = $("gate-sound-btn");
+    const armSound = () => {
+      ensureAudioUnlocked();
+      chime(523.25);
+      if (soundBtn) {
+        soundBtn.textContent = "Sound ready for midnight";
+        soundBtn.classList.add("ready");
+      }
+    };
+    if (soundBtn) soundBtn.addEventListener("click", armSound);
+    if (gateEl) {
+      gateEl.addEventListener("pointerdown", () => {
+        ensureAudioUnlocked();
+        if (soundBtn && !soundBtn.classList.contains("ready")) {
+          soundBtn.textContent = "Sound ready for midnight";
+          soundBtn.classList.add("ready");
+        }
+      }, { once: true });
+    }
+
     try {
       const localUnlock = new Intl.DateTimeFormat(undefined, {
         month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
       }).format(new Date(TARGET_MS));
-      $("gate-note").textContent = `Jan 1, 2027 · 12:00 AM PHT (your clock: ${localUnlock})`;
+      $("gate-note").textContent = window.__NY_PREVIEW_FW__
+        ? "Preview mode: full fireworks show starts in a second."
+        : `Jan 1, 2027 · 12:00 AM PHT (your clock: ${localUnlock})`;
     } catch (_) {
       $("gate-note").textContent = "Unlocks Jan 1, 2027 · 12:00 AM PHT.";
     }
