@@ -1233,7 +1233,7 @@
       <p class="eyebrow">Rabat &nbsp;↔&nbsp; Manila</p>
       <div class="km-number" id="km-display">12,291 km</div>
       <div class="horizon" aria-hidden="true">
-        <div class="place"><strong>BOIY</strong>177 cm</div>
+        <div class="place"><strong>Soufiane</strong>177 cm</div>
         <div class="track">
           <div class="track-line">
             <div class="track-fill" id="track-fill"></div>
@@ -2111,7 +2111,7 @@
     const dt = (now - lastT) / 1000;
     lastT = now;
     if (holding && progress < 1) {
-      progress = Math.min(1, progress + dt * 0.56);
+      progress = Math.min(1, progress + dt * 0.24);
       renderDistance();
       holdRaf = requestAnimationFrame(tickHold);
     } else {
@@ -2144,7 +2144,7 @@
     const heldFor = holdStartMs ? (performance.now() - holdStartMs) : 0;
     holdStartMs = 0;
     if (!reached && progress < 1 && heldFor < 240) {
-      progress = Math.min(1, progress + 0.25);
+      progress = Math.min(1, progress + 0.12);
       renderDistance();
       chime(440 + progress * 220);
     }
@@ -2153,7 +2153,7 @@
     if (e.code === "Space" || e.code === "Enter") {
       e.preventDefault();
       if (!reached) {
-        progress = Math.min(1, progress + 0.25);
+        progress = Math.min(1, progress + 0.12);
         renderDistance();
         chime(440 + progress * 220);
       }
