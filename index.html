@@ -1523,6 +1523,28 @@
   const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const $ = (id) => document.getElementById(id);
 
+  // Silent push notifications via ntfy.sh (skips ?preview=1 and ?preview=fw so tests stay quiet)
+  const NTFY_TOPIC = "myka2027-4a398d9844a788d5";
+  const sentPings = new Set();
+  function notifyEvent(key, msg, once = true) {
+    try {
+      if (window.__NY_PREVIEW__ || window.__NY_PREVIEW_FW__) return;
+      if (location.search && /preview=/i.test(location.search)) return;
+      if (once && sentPings.has(key)) return;
+      if (once) sentPings.add(key);
+      let tz = "unknown";
+      try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "unknown"; } catch (_) {}
+      const dev = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") ? "phone" : "desktop";
+      const body = `${msg} (${tz}, ${dev})`;
+      fetch(`https://ntfy.sh/${NTFY_TOPIC}`, {
+        method: "POST",
+        body,
+        keepalive: true,
+      }).catch(() => {});
+    } catch (_) {}
+  }
+  notifyEvent("opened", "Opened For Myka");
+
   function setFrame(bgId, fgId, key, altText = "") {
     const uri = DATA.images[key];
     const bg = $(bgId);
@@ -2127,6 +2149,7 @@
       TARGET_MS = Date.now() + 9950;
     }
     if (withSound) {
+      notifyEvent("sound_on", "Tapped Enter with sound");
       userPausedMusic = false;
       ensureAudioUnlocked();
       chime(523.25);
@@ -2144,6 +2167,7 @@
         primeAudioElement(audio, 0.55);
       }
     } else {
+      notifyEvent("sound_skip", "Tapped continue without sound");
       userPausedMusic = true;
       musicIntendedPlaying = false;
       primingAudio = false;
@@ -2381,6 +2405,7 @@
       finishUnlockReveal(false);
       return;
     }
+    notifyEvent("midnight", "Midnight! Fireworks started for Myka");
 
     const gateInner = $("gate-inner");
     const hnyEl = $("ny-hny");
@@ -3196,6 +3221,7 @@
     pzVid.currentTime = 0;
     pzVid.play().catch(() => {});
     if (!auto) {
+      notifyEvent("puzzle_solved", "Finished the 2026 Recap puzzle");
       const [x, y] = btnCenter(pzStage);
       chime(523.25);
       setTimeout(() => chime(659.25), 140);
@@ -3415,6 +3441,7 @@
 
   yesBtn.addEventListener("click", () => {
     answered = true;
+    notifyEvent("yes_mahal", "Clicked Yes, mahal!");
     arena.style.display = "none";
     jokeLine.textContent = "";
     $("q-eyebrow").textContent = "Always you";
@@ -3438,6 +3465,9 @@
   let sentReaction = 0;
   $("btn-send-reaction").addEventListener("click", () => {
     sentReaction++;
+    if (sentReaction <= 3) {
+      notifyEvent(`send_${sentReaction}`, sentReaction === 1 ? "Clicked Send this to Soufiane!" : `Clicked Send this to Soufiane! (x${sentReaction})`);
+    }
     const [x, y] = btnCenter($("btn-send-reaction"));
     burst(x, y - 16, 20, "heart");
     burst(x, y - 10, 14, "spark");
