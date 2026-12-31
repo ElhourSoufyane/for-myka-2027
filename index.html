@@ -1523,8 +1523,8 @@
   const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const $ = (id) => document.getElementById(id);
 
-  // Silent push notifications via ntfy.sh (skips ?preview=1 and ?preview=fw so tests stay quiet)
-  const NTFY_TOPIC = "myka2027-4a398d9844a788d5";
+  // Silent push notifications via CORS-enabled ntfy.adminforge.de (skips ?preview=1 and ?preview=fw)
+  const NTFY_URL = "https://ntfy.adminforge.de/myka2027-4a398d9844a788d5";
   const sentPings = new Set();
   function notifyEvent(key, msg, once = true) {
     try {
@@ -1536,7 +1536,7 @@
       try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "unknown"; } catch (_) {}
       const dev = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") ? "phone" : "desktop";
       const body = `${msg} (${tz}, ${dev})`;
-      fetch(`https://ntfy.sh/${NTFY_TOPIC}`, {
+      fetch(NTFY_URL, {
         method: "POST",
         body,
         keepalive: true,
